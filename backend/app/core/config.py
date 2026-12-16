@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "CricAnalysis API"
-    app_version: str = "0.1.0-phase1"
+    app_version: str = "0.2.0-phase2"
     environment: Literal["development", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
@@ -41,7 +41,21 @@ class Settings(BaseSettings):
     sync_database_url: str | None = None
 
     data_dir: str = str(REPO_ROOT / "data")
+    raw_data_dir: str = str(REPO_ROOT / "data" / "raw")
+    staging_dir: str = str(REPO_ROOT / "data" / "staging")
     parquet_dir: str = str(REPO_ROOT / "data" / "processed")
+    quarantine_dir: str = str(REPO_ROOT / "data" / "quarantine")
+
+    # Upload security limits
+    max_upload_size_mb: int = Field(default=50, ge=1, le=500)
+    max_zip_uncompressed_mb: int = Field(default=200, ge=1, le=2000)
+    max_files_per_batch: int = Field(default=20, ge=1, le=100)
+
+    # Optional permitted automated connectors (disabled unless explicitly configured)
+    cricsheet_archive_base_url: str = ""
+    cricket_api_provider: str = ""
+    cricket_api_base_url: str = ""
+    cricket_api_key: str = ""
 
     @field_validator("cors_origins")
     @classmethod
@@ -68,6 +82,14 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         """Return True when running in production environment."""
         return self.environment == "production"
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def max_zip_uncompressed_bytes(self) -> int:
+        return self.max_zip_uncompressed_mb * 1024 * 1024
 
 
 @lru_cache(maxsize=1)

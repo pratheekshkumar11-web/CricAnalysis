@@ -30,8 +30,8 @@ MODULE_ROADMAP: list[ModuleReadiness] = [
         name="Data Management",
         route="/data-management",
         phase=2,
-        status="foundation_ready",
-        description="Schema detection, multi-format uploads, validation, and identity resolution.",
+        status="active",
+        description="Schema detection, multi-format uploads, validation, and provenance tracking.",
     ),
     ModuleReadiness(
         key="player_explorer",

@@ -1,0 +1,6 @@
+match_id,innings,over,ball,batsman,bowler,batsman_runs,extras,total_runs,extra_type,is_wicket,dismissal_kind,innings_total,match_date
+SAMPLE_M002,1,1,1,Sample Batter A,Sample Bowler X,4,0,4,,false,,10,2025-04-02
+SAMPLE_M002,1,1,1,Sample Batter A,Sample Bowler X,4,0,4,,false,,10,2025-04-02
+SAMPLE_M002,1,1,2,Sample Batter B,Sample Bowler X,-2,0,-2,,false,,10,2025-04-02
+SAMPLE_M002,1,1,3,Sample Batter B,Sample Bowler X,2,1,5,,false,,10,2025-04-02
+SAMPLE_M002,1,1,4,Sample Batter B,Sample Bowler X,6,0,6,,false,,10,2025-04-02

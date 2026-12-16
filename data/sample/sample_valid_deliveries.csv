@@ -1,0 +1,5 @@
+match_id,innings,over,ball,batsman,non_striker,bowler,batsman_runs,extras,total_runs,extra_type,is_wicket,dismissal_kind,player_dismissed,batting_team,bowling_team,innings_total,match_date,competition,season,format
+SAMPLE_M001,1,1,1,Sample Batter A,Sample Batter B,Sample Bowler X,4,0,4,,false,,,Sample Strikers,Sample Pacers,12,2025-04-01,Sample T20 Cup,2025,T20
+SAMPLE_M001,1,1,2,Sample Batter A,Sample Batter B,Sample Bowler X,0,1,1,wide,false,,,Sample Strikers,Sample Pacers,12,2025-04-01,Sample T20 Cup,2025,T20
+SAMPLE_M001,1,1,3,Sample Batter A,Sample Batter B,Sample Bowler X,6,0,6,,false,,,Sample Strikers,Sample Pacers,12,2025-04-01,Sample T20 Cup,2025,T20
+SAMPLE_M001,1,1,4,Sample Batter A,Sample Batter B,Sample Bowler X,1,0,1,,true,caught,Sample Batter A,Sample Strikers,Sample Pacers,12,2025-04-01,Sample T20 Cup,2025,T20

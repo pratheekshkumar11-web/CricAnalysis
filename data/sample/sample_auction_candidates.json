@@ -1,0 +1,24 @@
+[
+  {
+    "competition_name": "Sample T20 League",
+    "season_label": "2025",
+    "player_name": "Sample Finisher One",
+    "country": "India",
+    "registered_role": "Finisher",
+    "base_price": 50.0,
+    "currency": "INR_LAKHS",
+    "is_overseas": false,
+    "capped_status": "Uncapped"
+  },
+  {
+    "competition_name": "Sample T20 League",
+    "season_label": "2025",
+    "player_name": "Sample Death Bowler Two",
+    "country": "Australia",
+    "registered_role": "Pace Bowler",
+    "base_price": 150.0,
+    "currency": "INR_LAKHS",
+    "is_overseas": true,
+    "capped_status": "Capped"
+  }
+]
