@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { ErrorState, LoadingState } from "@/components/StatusStates";
 import {
+  fetchIdentityQueue,
+  resolveIdentityQueueItem,
+  type IdentityQueueItem,
+} from "@/services/identityService";
+import {
   confirmJobImport,
   createDataSource,
   fetchConnectors,
@@ -96,21 +101,25 @@ export function DataManagementWorkspace() {
   const [remapping, setRemapping] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [allowPartial, setAllowPartial] = useState(true);
+  const [identityQueue, setIdentityQueue] = useState<IdentityQueueItem[]>([]);
+  const [resolvingQueueId, setResolvingQueueId] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schemaList, sourceList, connectorList, jobList] = await Promise.all([
+      const [schemaList, sourceList, connectorList, jobList, queueList] = await Promise.all([
         fetchSchemaSpecs(),
         fetchDataSources(),
         fetchConnectors(),
         fetchIngestionJobs(),
+        fetchIdentityQueue("PENDING").catch(() => [] as IdentityQueueItem[]),
       ]);
       setSchemas(schemaList);
       setSources(sourceList);
       setConnectors(connectorList);
       setJobs(jobList);
+      setIdentityQueue(queueList);
       if (jobList.length > 0 && !selectedJob) {
         const detail = await fetchIngestionJobDetail(jobList[0].id);
         setSelectedJob(detail);
@@ -239,11 +248,33 @@ export function DataManagementWorkspace() {
       const result = await confirmJobImport(selectedJob.id, allowPartial);
       await inspectJob(selectedJob.id);
       setJobs(await fetchIngestionJobs());
+      setIdentityQueue(await fetchIdentityQueue("PENDING").catch(() => []));
       setActionMessage(result.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import confirmation failed.");
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const handleResolveIdentity = async (
+    queueId: string,
+    action: "LINK_EXISTING" | "CREATE_NEW",
+    targetPlayerId?: string
+  ) => {
+    setResolvingQueueId(queueId);
+    setError(null);
+    setActionMessage(null);
+    try {
+      const resolved = await resolveIdentityQueueItem(queueId, action, targetPlayerId);
+      setIdentityQueue(await fetchIdentityQueue("PENDING").catch(() => []));
+      setActionMessage(
+        `Resolved identity "${resolved.raw_name}" (${resolved.status}).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to resolve player identity.");
+    } finally {
+      setResolvingQueueId(null);
     }
   };
 
@@ -888,6 +919,69 @@ export function DataManagementWorkspace() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* Player Identity Resolution Queue */}
+      <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              Ambiguous Player Identity Queue ({identityQueue.length})
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              Uncertain player matches are held as PROVISIONAL and never merged automatically without human confirmation.
+            </p>
+          </div>
+        </div>
+        {identityQueue.length === 0 ? (
+          <p className="mt-3 text-sm text-[var(--text-muted)]">
+            No pending ambiguous player identities.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {identityQueue.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3.5 text-xs"
+              >
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                  <div>
+                    <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                      {item.raw_name}
+                    </span>
+                    <p className="mt-0.5 text-[var(--text-secondary)]">{item.resolution_reason}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={resolvingQueueId === item.id}
+                    onClick={() => void handleResolveIdentity(item.id, "CREATE_NEW")}
+                    className="self-start rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:border-cyan-500 disabled:opacity-50"
+                  >
+                    Confirm Distinct New Player
+                  </button>
+                </div>
+                {Array.isArray(item.candidate_matches) && item.candidate_matches.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {item.candidate_matches.map((cand) => (
+                      <button
+                        key={cand.player_id}
+                        type="button"
+                        disabled={resolvingQueueId === item.id}
+                        onClick={() =>
+                          void handleResolveIdentity(item.id, "LINK_EXISTING", cand.player_id)
+                        }
+                        className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+                      >
+                        Link to {cand.canonical_name}
+                        {cand.country ? ` (${cand.country})` : ""}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </section>

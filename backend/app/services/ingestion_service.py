@@ -15,7 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
-from app.models import DataSource, IngestionIssue, IngestionJob
+from app.models import (
+    DataQualityReport,
+    DataSource,
+    IngestionIssue,
+    IngestionJob,
+    SourceSchemaMapping,
+)
 from app.schemas.ingestion import (
     ColumnRemapRequest,
     DataSourceCreate,
@@ -98,6 +104,70 @@ async def get_or_create_default_manual_source(session: AsyncSession) -> DataSour
     session.add(source)
     await session.flush()
     return source
+
+
+async def _upsert_schema_mapping_and_quality(
+    session: AsyncSession,
+    job: IngestionJob,
+    dataset_type: str | None,
+    column_mapping: dict[str, str],
+    quality_dict: dict[str, Any],
+) -> None:
+    """Persist normalized source_schema_mappings and data_quality_reports rows."""
+    if dataset_type:
+        existing_map = (
+            await session.execute(
+                select(SourceSchemaMapping).where(
+                    SourceSchemaMapping.data_source_id == job.data_source_id,
+                    SourceSchemaMapping.dataset_type == dataset_type,
+                    SourceSchemaMapping.schema_version == job.schema_version,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_map:
+            existing_map.column_mapping = column_mapping
+        else:
+            session.add(
+                SourceSchemaMapping(
+                    data_source_id=job.data_source_id,
+                    dataset_type=dataset_type,
+                    schema_version=job.schema_version,
+                    column_mapping=column_mapping,
+                )
+            )
+
+    existing_rep = (
+        await session.execute(
+            select(DataQualityReport).where(DataQualityReport.ingestion_job_id == job.id)
+        )
+    ).scalar_one_or_none()
+    if existing_rep:
+        existing_rep.total_rows = int(quality_dict.get("total_rows", 0))
+        existing_rep.accepted_rows = int(quality_dict.get("accepted_rows", 0))
+        existing_rep.rejected_rows = int(quality_dict.get("rejected_rows", 0))
+        existing_rep.duplicate_rows = int(quality_dict.get("duplicate_rows", 0))
+        existing_rep.missing_fields = int(quality_dict.get("missing_fields_count", 0))
+        existing_rep.unmatched_players = int(quality_dict.get("unmatched_players", 0))
+        existing_rep.unmatched_teams = int(quality_dict.get("unmatched_teams", 0))
+        existing_rep.missing_match_records = int(quality_dict.get("missing_match_records", 0))
+        existing_rep.reconciliation_issues = int(quality_dict.get("reconciliation_issues", 0))
+        existing_rep.report_payload = quality_dict
+    else:
+        session.add(
+            DataQualityReport(
+                ingestion_job_id=job.id,
+                total_rows=int(quality_dict.get("total_rows", 0)),
+                accepted_rows=int(quality_dict.get("accepted_rows", 0)),
+                rejected_rows=int(quality_dict.get("rejected_rows", 0)),
+                duplicate_rows=int(quality_dict.get("duplicate_rows", 0)),
+                missing_fields=int(quality_dict.get("missing_fields_count", 0)),
+                unmatched_players=int(quality_dict.get("unmatched_players", 0)),
+                unmatched_teams=int(quality_dict.get("unmatched_teams", 0)),
+                missing_match_records=int(quality_dict.get("missing_match_records", 0)),
+                reconciliation_issues=int(quality_dict.get("reconciliation_issues", 0)),
+                report_payload=quality_dict,
+            )
+        )
 
 
 async def _persist_job_issues(
@@ -252,6 +322,13 @@ async def _process_single_file_bytes(
     job.error_summary = validation.error_summary
 
     await _persist_job_issues(session, job.id, validation.issues)
+    await _upsert_schema_mapping_and_quality(
+        session,
+        job,
+        schema_summary.detected_dataset_type,
+        suggested_map,
+        validation.quality.model_dump(),
+    )
     await session.flush()
     return job
 
@@ -469,6 +546,13 @@ async def remap_and_revalidate_job(
     job.error_summary = validation.error_summary
 
     await _persist_job_issues(session, job.id, validation.issues)
+    await _upsert_schema_mapping_and_quality(
+        session,
+        job,
+        payload.dataset_type,
+        effective_map,
+        validation.quality.model_dump(),
+    )
     await session.commit()
     await session.refresh(job)
     return job

@@ -46,6 +46,35 @@ describe("DataManagementWorkspace", () => {
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
       }
+      if (url.includes("/identity/queue")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: "q-1",
+              data_source_id: "s-1",
+              ingestion_job_id: "job-1",
+              raw_name: "S. Batter",
+              normalized_name: "s batter",
+              external_key: "SRC_B_102",
+              provisional_player_id: "p-prov",
+              candidate_matches: [
+                {
+                  player_id: "p-1",
+                  canonical_name: "Sample Batter A",
+                  country: "India",
+                  date_of_birth: "1998-05-12",
+                  identity_status: "VERIFIED",
+                },
+              ],
+              resolution_reason: "Abbreviation matches existing player without DOB confirmation.",
+              status: "PENDING",
+              resolved_player_id: null,
+              created_at: new Date().toISOString(),
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
       if (url.includes("/ingestion/jobs/job-1")) {
         return new Response(
           JSON.stringify({
@@ -146,6 +175,8 @@ describe("DataManagementWorkspace", () => {
       expect(screen.getByText("Inspecting: sample_deliveries.csv")).toBeInTheDocument();
       expect(screen.getByText("Confirm & Import (8 Valid Rows)")).toBeInTheDocument();
       expect(screen.getByText("Cricsheet Permitted Archive Connector")).toBeInTheDocument();
+      expect(screen.getByText("S. Batter")).toBeInTheDocument();
+      expect(screen.getByText(/Link to Sample Batter A/)).toBeInTheDocument();
     });
   });
 });

@@ -1,0 +1,4 @@
+external_player_id,player_name,country,date_of_birth,batting_style,bowling_style,primary_role
+SRC_B_101,Sample Batter A,India,1998-05-12,Right-hand bat,,Top-order Batter
+SRC_B_102,S. Batter,India,,Left-hand bat,,Batter
+SRC_B_103,Sample Batter A,Australia,1999-01-20,Left-hand bat,Right-arm medium,All-rounder

@@ -235,6 +235,7 @@ async def validate_dataset(
             ball = _to_int(row.get("ball_sequence"))
             b_runs = _to_int(row.get("batter_runs"))
             e_runs = _to_int(row.get("extra_runs"))
+            p_runs = _to_int(row.get("penalty_runs")) or 0
             t_runs = _to_int(row.get("total_runs"))
 
             if inn is None or inn < 1 or inn > 4:
@@ -249,19 +250,19 @@ async def validate_dataset(
                 row_errors.append(
                     IssueDraft(row_num, "QUARANTINE", "INVALID_BALL_SEQUENCE", "ball_sequence", f"Invalid ball sequence: {row.get('ball_sequence')}", raw_clean)
                 )
-            for field_name, val in (("batter_runs", b_runs), ("extra_runs", e_runs), ("total_runs", t_runs)):
+            for field_name, val in (("batter_runs", b_runs), ("extra_runs", e_runs), ("penalty_runs", p_runs), ("total_runs", t_runs)):
                 if val is None or val < 0:
                     row_errors.append(
                         IssueDraft(row_num, "QUARANTINE", "NEGATIVE_OR_INVALID_RUNS", field_name, f"Invalid runs value in '{field_name}': {row.get(field_name)}", raw_clean)
                     )
-            if b_runs is not None and e_runs is not None and t_runs is not None and (b_runs + e_runs != t_runs):
+            if b_runs is not None and e_runs is not None and t_runs is not None and (b_runs + e_runs + p_runs != t_runs):
                 row_errors.append(
                     IssueDraft(
                         row_num,
                         "QUARANTINE",
                         "RUN_TOTAL_MISMATCH",
                         "total_runs",
-                        f"batter_runs ({b_runs}) + extra_runs ({e_runs}) != total_runs ({t_runs}).",
+                        f"batter_runs ({b_runs}) + extra_runs ({e_runs}) + penalty_runs ({p_runs}) != total_runs ({t_runs}).",
                         raw_clean,
                     )
                 )
@@ -308,6 +309,7 @@ async def validate_dataset(
                     "ball_sequence": ball,
                     "batter_runs": b_runs,
                     "extra_runs": e_runs,
+                    "penalty_runs": p_runs,
                     "total_runs": t_runs,
                     "extra_type": extra_type,
                     "is_legal_ball": is_legal,

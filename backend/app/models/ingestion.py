@@ -1,4 +1,4 @@
-"""Data source provenance, ingestion jobs, validation issues, and entity mapping models."""
+"""Data source provenance, ingestion jobs, schema mappings, quality reports, and identity queue."""
 
 import uuid
 from datetime import date, datetime
@@ -148,3 +148,72 @@ class ExternalSourceMapping(Base, UUIDTimestampMixin):
         String(32), nullable=False, default="UNMATCHED", index=True
     )
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class SourceSchemaMapping(Base, UUIDTimestampMixin):
+    """Persisted canonical schema mapping template per data source and dataset type."""
+
+    __tablename__ = "source_schema_mappings"
+    __table_args__ = (
+        UniqueConstraint(
+            "data_source_id", "dataset_type", "schema_version", name="uq_source_schema_ver"
+        ),
+    )
+
+    data_source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    dataset_type: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    schema_version: Mapped[str] = mapped_column(String(32), nullable=False, default="1.0")
+    column_mapping: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class DataQualityReport(Base, UUIDTimestampMixin):
+    """Normalized data quality summary persisted per ingestion job."""
+
+    __tablename__ = "data_quality_reports"
+    __table_args__ = (
+        UniqueConstraint("ingestion_job_id", name="uq_quality_report_job"),
+    )
+
+    ingestion_job_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingestion_jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    accepted_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duplicate_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    missing_fields: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unmatched_players: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unmatched_teams: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    missing_match_records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reconciliation_issues: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    report_payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class IdentityResolutionQueue(Base, UUIDTimestampMixin):
+    """Ambiguous player/entity matches held for explicit manual confirmation."""
+
+    __tablename__ = "identity_resolution_queue"
+
+    data_source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ingestion_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingestion_jobs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False, default="PLAYER")
+    raw_name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    normalized_name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    external_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    provisional_player_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), nullable=True
+    )
+    raw_attributes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    candidate_matches: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    resolution_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING", index=True)
+    resolved_player_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), nullable=True
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
