@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cricanalysis-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cricanalysis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cricanalysis_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-cricanalysis}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cricanalysis} -d ${POSTGRES_DB:-cricanalysis}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: cricanalysis-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-cricanalysis}:${POSTGRES_PASSWORD:-cricanalysis_dev}@postgres:5432/${POSTGRES_DB:-cricanalysis}
+      SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cricanalysis}:${POSTGRES_PASSWORD:-cricanalysis_dev}@postgres:5432/${POSTGRES_DB:-cricanalysis}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./ml:/app/ml
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    container_name: cricanalysis-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
