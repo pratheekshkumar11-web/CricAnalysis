@@ -77,9 +77,9 @@ MODULE_ROADMAP: list[ModuleReadiness] = [
         key="security_centre",
         name="Security Centre",
         route="/security",
-        phase=6,
-        status="foundation_ready",
-        description="MFA, active sessions, RBAC, tenant isolation, and audit logs.",
+        phase=8,
+        status="active",
+        description="Auth sessions, TOTP MFA, 5-role RBAC, RLS, private file vault, audit logs & OWASP posture.",
     ),
     ModuleReadiness(
         key="settings",

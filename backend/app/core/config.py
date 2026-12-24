@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "CricAnalysis API"
-    app_version: str = "0.7.0-phase7"
+    app_version: str = "0.8.0-phase8"
     environment: Literal["development", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
@@ -51,6 +51,23 @@ class Settings(BaseSettings):
     ml_min_matches: int = Field(default=15, ge=3, le=5000)
     ml_min_deliveries: int = Field(default=1000, ge=100, le=1000000)
     ml_min_seasons: int = Field(default=2, ge=1, le=20)
+
+    # Phase 8 Auth, Privacy & Security Configuration
+    private_vault_dir: str = str(REPO_ROOT / "data" / "private_vault")
+    session_ttl_hours: int = Field(default=24, ge=1, le=168)
+    cookie_secure: bool = False
+    allow_public_registration: bool = True
+    rate_limit_login_per_min: int = Field(default=10, ge=3, le=200)
+    max_failed_login_attempts: int = Field(default=5, ge=3, le=20)
+    lockout_minutes: int = Field(default=15, ge=1, le=120)
+    signed_url_ttl_seconds: int = Field(default=60, ge=15, le=300)
+    auth_required_for_private_endpoints: bool = True
+    # Honest security posture flags (never report enabled unless actually configured!)
+    tls_enabled: bool = False
+    file_encryption_enabled: bool = False
+    file_encryption_key: str = ""
+    external_ai_sharing_allowed: bool = False
+    backup_status_note: str = "Not configured (manual PostgreSQL pg_dump recommended)"
 
     # Upload security limits
     max_upload_size_mb: int = Field(default=50, ge=1, le=500)

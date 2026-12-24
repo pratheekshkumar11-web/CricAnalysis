@@ -49,6 +49,13 @@ from app.models.ml import (
     PlayerArchetype,
     PlayerReliabilityProfile,
 )
+from app.models.security import (
+    ConfidentialFile,
+    PasswordResetToken,
+    PrivateScoutingNote,
+    SecurityAuditLog,
+    UserSession,
+)
 
 __all__ = [
     "AuctionAuditEntry",
@@ -56,6 +63,7 @@ __all__ = [
     "AuctionSeasonRule",
     "Competition",
     "CompetitionTeamMapping",
+    "ConfidentialFile",
     "CricketFormat",
     "DataQualityReport",
     "DataSource",
@@ -76,6 +84,7 @@ __all__ = [
     "MatchTeam",
     "Organization",
     "OrganizationMembership",
+    "PasswordResetToken",
     "Player",
     "PlayerAlias",
     "PlayerAppearance",
@@ -88,11 +97,14 @@ __all__ = [
     "PlayerRole",
     "PlayerStatRecord",
     "PressureConfig",
+    "PrivateScoutingNote",
     "Scorecard",
     "ScorecardEntry",
     "Season",
+    "SecurityAuditLog",
     "SourceSchemaMapping",
     "Team",
     "User",
+    "UserSession",
     "Venue",
 ]

@@ -28,12 +28,37 @@ async function parseErrorResponse(response: Response): Promise<never> {
   throw new ApiClientError(message, response.status, code);
 }
 
+export const AUTH_STORAGE_KEY = "cric_auth_session";
+
+function readStoredAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") {
+    return {};
+  }
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as { access_token?: string; csrf_token?: string };
+    const headers: Record<string, string> = {};
+    if (parsed.access_token) {
+      headers.Authorization = `Bearer ${parsed.access_token}`;
+    }
+    if (parsed.csrf_token) {
+      headers["X-CSRF-Token"] = parsed.csrf_token;
+    }
+    return headers;
+  } catch {
+    return {};
+  }
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const response = await fetch(url, {
+    credentials: "include",
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...readStoredAuthHeaders(),
       ...(init?.headers ?? {}),
     },
     cache: "no-store",
@@ -46,10 +71,19 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return (await response.json()) as T;
 }
 
-export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  headers?: HeadersInit
+): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const response = await fetch(url, {
     method: "POST",
+    credentials: "include",
+    headers: {
+      ...readStoredAuthHeaders(),
+      ...(headers ?? {}),
+    },
     body: formData,
     cache: "no-store",
   });

@@ -43,6 +43,8 @@ data/processed/*
 !data/processed/.gitkeep
 data/quarantine/*
 !data/quarantine/.gitkeep
+data/private_vault/*
+!data/private_vault/.gitkeep
 *.parquet
 *.duckdb
 *.duckdb.wal

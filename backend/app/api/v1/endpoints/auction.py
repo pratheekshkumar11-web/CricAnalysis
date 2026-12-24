@@ -4,11 +4,17 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth_deps import (
+    AuthContext,
+    enforce_org_membership_and_permission,
+    get_current_auth,
+)
 from app.core.exceptions import AppError
+from app.core.rbac import can_view_financial_data
 from app.database.session import get_db_session
 from app.models import (
     AuctionAuditEntry,
@@ -17,6 +23,7 @@ from app.models import (
     FranchiseAuctionConfig,
     FranchiseShortlistItem,
     Organization,
+    OrganizationMembership,
     Player,
 )
 from app.schemas.auction import (
@@ -46,8 +53,14 @@ from app.services.auction_service import (
 router = APIRouter(prefix="/auction", tags=["Auction Intelligence & Decision Support"])
 
 
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 def _resolve_org_id(
-    org_id_query: uuid.UUID | None, org_id_header: str | None
+    org_id_query: uuid.UUID | None,
+    org_id_header: str | None,
+    fallback_org_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     if org_id_query is not None:
         return org_id_query
@@ -56,6 +69,8 @@ def _resolve_org_id(
             return uuid.UUID(org_id_header.strip())
         except ValueError as exc:
             raise AppError("Invalid X-Organization-Id header UUID.", code="INVALID_ORG_HEADER", status_code=400) from exc
+    if fallback_org_id is not None:
+        return fallback_org_id
     raise AppError(
         "organization_id query parameter or X-Organization-Id header is required for tenant-isolated access.",
         code="ORGANIZATION_REQUIRED",
@@ -63,16 +78,49 @@ def _resolve_org_id(
     )
 
 
+def _redact_shortlist_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Strip private financial/valuation fields for non-financial roles (e.g., Scout)."""
+    redacted = dict(item)
+    redacted["human_max_bid_override"] = None
+    redacted["valuation"] = None
+    strat = dict(item.get("bid_strategy") or {})
+    strat["estimated_value_range"] = None
+    strat["proposed_max_bid"] = None
+    strat["budget_impact_pct"] = None
+    strat["stop_bid_condition"] = "Financial bid limits restricted for your role."
+    strat["explanation"] = (
+        f"{item.get('canonical_name', 'Player')} ({item.get('target_role') or 'General'}) "
+        f"suitability and role context visible; financial estimates restricted for your role."
+    )
+    redacted["bid_strategy"] = strat
+    return redacted
+
+
 # --- Franchise Tenant Workspaces ---
-@router.get("/organizations", response_model=list[OrganizationOut], summary="List franchise workspaces")
-async def list_organizations(session: AsyncSession = Depends(get_db_session)) -> list[OrganizationOut]:
-    rows = (await session.execute(select(Organization).order_by(Organization.name.asc()))).scalars().all()
+@router.get("/organizations", response_model=list[OrganizationOut], summary="List authenticated user's franchise workspaces")
+async def list_organizations(
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[OrganizationOut]:
+    if auth.user.is_platform_admin:
+        rows = (await session.execute(select(Organization).order_by(Organization.name.asc()))).scalars().all()
+    else:
+        rows = (
+            await session.execute(
+                select(Organization)
+                .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
+                .where(OrganizationMembership.user_id == auth.user.id)
+                .order_by(Organization.name.asc())
+            )
+        ).scalars().all()
     return [OrganizationOut.model_validate(r) for r in rows]
 
 
-@router.post("/organizations", response_model=OrganizationOut, status_code=201, summary="Create a franchise tenant workspace")
+@router.post("/organizations", response_model=OrganizationOut, status_code=201, summary="Create a franchise tenant workspace owned by current user")
 async def create_organization(
-    payload: OrganizationCreateRequest, session: AsyncSession = Depends(get_db_session)
+    payload: OrganizationCreateRequest,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationOut:
     slug = _slugify(payload.slug or payload.name)
     exists = (await session.execute(select(Organization).where(Organization.slug == slug))).scalar_one_or_none()
@@ -80,6 +128,10 @@ async def create_organization(
         raise AppError(f"Organization slug '{slug}' already exists.", code="ORG_EXISTS", status_code=409)
     org = Organization(name=payload.name.strip(), slug=slug, organization_type=payload.organization_type)
     session.add(org)
+    await session.flush()
+    session.add(OrganizationMembership(organization_id=org.id, user_id=auth.user.id, role="OWNER"))
+    if auth.session.active_organization_id is None:
+        auth.session.active_organization_id = org.id
     await session.commit()
     await session.refresh(org)
     return OrganizationOut.model_validate(org)
@@ -100,8 +152,17 @@ async def list_season_rules(
 
 @router.put("/rules", response_model=SeasonRuleOut, summary="Create or update configurable auction rules for a season")
 async def upsert_season_rule(
-    payload: SeasonRuleUpsertRequest, session: AsyncSession = Depends(get_db_session)
+    payload: SeasonRuleUpsertRequest,
+    request: Request,
+    organization_id: uuid.UUID | None = Query(default=None),
+    x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
 ) -> SeasonRuleOut:
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "budget:write", _client_ip(request), "season_rule"
+    )
     existing = (
         await session.execute(
             select(AuctionSeasonRule).where(
@@ -125,6 +186,7 @@ async def upsert_season_rule(
 # --- Official Auction Pool Upload & Identity Resolution ---
 @router.post("/pool/upload", response_model=PoolUploadSummaryResponse, status_code=201, summary="Upload official auction list CSV/XLSX/JSON")
 async def upload_auction_pool_endpoint(
+    request: Request,
     file: UploadFile = File(...),
     source_name: str = Form(default="Official Auction Register"),
     provider: str | None = Form(default=None),
@@ -132,8 +194,15 @@ async def upload_auction_pool_endpoint(
     source_url: str | None = Form(default=None),
     competition_name: str = Form(default="IPL"),
     season_label: str = Form(default="2025"),
+    organization_id: uuid.UUID | None = Query(default=None),
+    x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> PoolUploadSummaryResponse:
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "files:write", _client_ip(request), "auction_pool_upload"
+    )
     raw = await file.read()
     res = await upload_official_auction_list(
         session=session,
@@ -151,10 +220,18 @@ async def upload_auction_pool_endpoint(
 
 @router.post("/historical-prices/upload", status_code=201, summary="Upload optional historical auction sale prices for comps")
 async def upload_hist_prices_endpoint(
+    request: Request,
     file: UploadFile = File(...),
     source_name: str = Form(default="Historical Auction Prices"),
+    organization_id: uuid.UUID | None = Query(default=None),
+    x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "files:write", _client_ip(request), "historical_prices_upload"
+    )
     raw = await file.read()
     return await upload_historical_prices(session=session, filename=file.filename or "prices.csv", content=raw, source_name=source_name)
 
@@ -248,14 +325,22 @@ async def list_global_scouting_pool(
 async def resolve_candidate_endpoint(
     candidate_id: uuid.UUID,
     payload: CandidateResolveRequest,
+    request: Request,
+    organization_id: uuid.UUID | None = Query(default=None),
+    x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:write", _client_ip(request), "auction_candidate", str(candidate_id)
+    )
     c = await resolve_auction_candidate(
         session=session,
         candidate_id=candidate_id,
         action=payload.action,
         player_id=payload.player_id,
-        actor_label=payload.actor_label,
+        actor_label=auth.user.email,
     )
     return {
         "id": str(c.id),
@@ -268,13 +353,18 @@ async def resolve_candidate_endpoint(
 # --- Tenant-Private Franchise Requirements ---
 @router.get("/requirements", response_model=FranchiseConfigOut | None, summary="Get tenant-private franchise auction requirements")
 async def get_requirements(
+    request: Request,
     competition_name: str = Query(default="IPL"),
     season_label: str = Query(default="2025"),
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> FranchiseConfigOut | None:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "budget:read", _client_ip(request), "franchise_requirements"
+    )
     await _ensure_org(session, org_id)
     cfg = (
         await session.execute(
@@ -291,11 +381,16 @@ async def get_requirements(
 @router.put("/requirements", response_model=FranchiseConfigOut, summary="Save tenant-private franchise auction requirements")
 async def upsert_requirements(
     payload: FranchiseConfigUpsertRequest,
+    request: Request,
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> FranchiseConfigOut:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "budget:write", _client_ip(request), "franchise_requirements"
+    )
     await _ensure_org(session, org_id)
     existing = (
         await session.execute(
@@ -321,24 +416,37 @@ async def upsert_requirements(
 # --- Tenant-Private Franchise Shortlist & Human-Approved Bid Strategy ---
 @router.get("/shortlist", summary="Get tenant-private shortlist enriched with quality, suitability, valuation & bid strategy")
 async def get_shortlist_endpoint(
+    request: Request,
     competition_name: str = Query(default="IPL"),
     season_label: str = Query(default="2025"),
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[dict[str, Any]]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
-    return await get_franchise_shortlist_with_strategy(session, org_id, competition_name, season_label)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    role = await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:read", _client_ip(request), "franchise_shortlist"
+    )
+    items = await get_franchise_shortlist_with_strategy(session, org_id, competition_name, season_label)
+    if not can_view_financial_data(role):
+        return [_redact_shortlist_item(i) for i in items]
+    return items
 
 
 @router.post("/shortlist", status_code=201, summary="Add player to tenant-private franchise shortlist")
 async def add_to_shortlist(
     payload: ShortlistCreateRequest,
+    request: Request,
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:write", _client_ip(request), "franchise_shortlist"
+    )
     await _ensure_org(session, org_id)
     p = (await session.execute(select(Player).where(Player.id == payload.player_id))).scalar_one_or_none()
     if not p:
@@ -393,7 +501,7 @@ async def add_to_shortlist(
             action_type="SHORTLIST_UPSERT",
             entity_type="franchise_shortlist_item",
             entity_id=str(item.id),
-            actor_label="franchise_analyst",
+            actor_label=auth.user.email,
             details={"player_id": str(payload.player_id), "priority_tier": payload.priority_tier},
         )
     )
@@ -405,11 +513,16 @@ async def add_to_shortlist(
 async def update_shortlist_item(
     item_id: uuid.UUID,
     payload: ShortlistUpdateRequest,
+    request: Request,
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:write", _client_ip(request), "franchise_shortlist", str(item_id)
+    )
     item = (
         await session.execute(
             select(FranchiseShortlistItem).where(
@@ -429,11 +542,16 @@ async def update_shortlist_item(
 @router.delete("/shortlist/{item_id}", summary="Remove player from tenant-private franchise shortlist")
 async def delete_shortlist_item(
     item_id: uuid.UUID,
+    request: Request,
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:write", _client_ip(request), "franchise_shortlist", str(item_id)
+    )
     item = (
         await session.execute(
             select(FranchiseShortlistItem).where(
@@ -453,11 +571,16 @@ async def delete_shortlist_item(
 async def approve_shortlist_item(
     item_id: uuid.UUID,
     payload: ShortlistApproveRequest,
+    request: Request,
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    await enforce_org_membership_and_permission(
+        session, auth, org_id, "strategy:approve", _client_ip(request), "franchise_shortlist", str(item_id)
+    )
     item = (
         await session.execute(
             select(FranchiseShortlistItem).where(
@@ -480,7 +603,7 @@ async def approve_shortlist_item(
             action_type=f"BID_PLAN_{payload.status}",
             entity_type="franchise_shortlist_item",
             entity_id=str(item.id),
-            actor_label=payload.approved_by_name,
+            actor_label=f"{auth.user.email} ({payload.approved_by_name})",
             details={"override": payload.human_max_bid_override},
         )
     )
@@ -495,28 +618,46 @@ async def approve_shortlist_item(
 
 @router.get("/dashboard", summary="Real database KPIs for the franchise auction dashboard")
 async def auction_dashboard_endpoint(
+    request: Request,
     competition_name: str = Query(default="IPL"),
     season_label: str = Query(default="2025"),
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
-    return await get_auction_dashboard(session, org_id, competition_name, season_label)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    role = await enforce_org_membership_and_permission(
+        session, auth, org_id, "shortlist:read", _client_ip(request), "auction_dashboard"
+    )
+    data = await get_auction_dashboard(session, org_id, competition_name, season_label)
+    if not can_view_financial_data(role):
+        data["budget_remaining"] = None
+    return data
 
 
 @router.get("/compare", summary="Compare 2–3 players with suitability, estimated value range & risk factors")
 async def compare_auction_endpoint(
+    request: Request,
     player_ids: str = Query(..., description="Comma-separated 2 or 3 player UUIDs"),
     competition_name: str = Query(default="IPL"),
     season_label: str = Query(default="2025"),
     organization_id: uuid.UUID | None = Query(default=None),
     x_organization_id: str | None = Header(default=None),
+    auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    org_id = _resolve_org_id(organization_id, x_organization_id)
+    org_id = _resolve_org_id(organization_id, x_organization_id, auth.organization_id)
+    role = await enforce_org_membership_and_permission(
+        session, auth, org_id, "analytics:read", _client_ip(request), "auction_compare"
+    )
     try:
         pids = [uuid.UUID(p.strip()) for p in player_ids.split(",") if p.strip()]
     except ValueError as exc:
         raise AppError("Invalid UUID in player_ids.", code="INVALID_UUID", status_code=400) from exc
-    return await compare_auction_candidates(session, org_id, pids, competition_name, season_label)
+    data = await compare_auction_candidates(session, org_id, pids, competition_name, season_label)
+    if not can_view_financial_data(role):
+        for p in data.get("players", []):
+            p["valuation"] = None
+        data["disclaimer"] = "Financial valuations redacted for your role."
+    return data
