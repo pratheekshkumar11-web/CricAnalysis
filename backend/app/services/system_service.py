@@ -69,9 +69,9 @@ MODULE_ROADMAP: list[ModuleReadiness] = [
         key="auction_strategy",
         name="Auction Strategy",
         route="/auction",
-        phase=6,
-        status="planned",
-        description="Private franchise shortlists, role fit, valuation ranges, and bid ceilings.",
+        phase=7,
+        status="active",
+        description="Three player pools, configurable season rules, valuation ranges, shortlist & human bid approval.",
     ),
     ModuleReadiness(
         key="security_centre",

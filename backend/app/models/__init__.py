@@ -1,6 +1,13 @@
 """SQLAlchemy ORM model registry."""
 
 from app.models.analytics import DeliveryMatchState, PressureConfig
+from app.models.auction import (
+    AuctionAuditEntry,
+    AuctionSeasonRule,
+    FranchiseAuctionConfig,
+    FranchiseShortlistItem,
+    HistoricalAuctionPrice,
+)
 from app.models.cricket import (
     AuctionCandidate,
     Competition,
@@ -44,7 +51,9 @@ from app.models.ml import (
 )
 
 __all__ = [
+    "AuctionAuditEntry",
     "AuctionCandidate",
+    "AuctionSeasonRule",
     "Competition",
     "CompetitionTeamMapping",
     "CricketFormat",
@@ -54,6 +63,9 @@ __all__ = [
     "DeliveryMatchState",
     "Dismissal",
     "ExternalSourceMapping",
+    "FranchiseAuctionConfig",
+    "FranchiseShortlistItem",
+    "HistoricalAuctionPrice",
     "IdentityResolutionQueue",
     "IngestionIssue",
     "IngestionJob",

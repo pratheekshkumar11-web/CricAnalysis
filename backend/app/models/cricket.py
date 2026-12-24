@@ -694,6 +694,18 @@ class AuctionCandidate(Base, UUIDTimestampMixin):
     currency: Mapped[str] = mapped_column(String(12), nullable=False, default="INR")
     is_overseas: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     capped_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    player_category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    registration_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    match_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="MATCHED_AUTO", index=True
+    )
+    availability_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="REGISTERED"
+    )
+    candidate_attributes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("data_sources.id", ondelete="SET NULL"), nullable=True
+    )
     ingestion_job_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ingestion_jobs.id", ondelete="SET NULL"),
