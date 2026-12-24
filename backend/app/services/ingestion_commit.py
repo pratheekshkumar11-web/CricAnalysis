@@ -33,6 +33,7 @@ from app.models import (
     Venue,
 )
 from app.services.cricket_formats import is_bowler_credited_wicket, normalize_format_code
+from app.services.derived_state_pipeline import compute_and_store_match_states
 from app.services.identity_resolution import normalize_entity_name, resolve_player_identity
 from app.services.reconciliation import rebuild_player_match_stats
 
@@ -518,6 +519,7 @@ async def commit_staged_job(
             await rebuild_player_match_stats(
                 session, mid, source_id=job.data_source_id, ingestion_job_id=job.id
             )
+            await compute_and_store_match_states(session, match_id=mid)
         parquet_written = str(out_parquet)
 
     else:

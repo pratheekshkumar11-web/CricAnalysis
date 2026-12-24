@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "CricAnalysis API"
-    app_version: str = "0.3.0-phase3"
+    app_version: str = "0.4.0-phase4"
     environment: Literal["development", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 

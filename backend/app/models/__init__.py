@@ -1,5 +1,6 @@
 """SQLAlchemy ORM model registry."""
 
+from app.models.analytics import DeliveryMatchState, PressureConfig
 from app.models.cricket import (
     AuctionCandidate,
     Competition,
@@ -44,6 +45,7 @@ __all__ = [
     "DataQualityReport",
     "DataSource",
     "Delivery",
+    "DeliveryMatchState",
     "Dismissal",
     "ExternalSourceMapping",
     "IdentityResolutionQueue",
@@ -63,6 +65,7 @@ __all__ = [
     "PlayerMatchStats",
     "PlayerRole",
     "PlayerStatRecord",
+    "PressureConfig",
     "Scorecard",
     "ScorecardEntry",
     "Season",
