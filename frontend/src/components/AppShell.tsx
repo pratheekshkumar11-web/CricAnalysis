@@ -30,13 +30,13 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/", phase: 1, icon: LayoutDashboard },
-  { label: "Player Explorer", href: "/players", phase: 4, icon: Users },
-  { label: "Player Intelligence", href: "/intelligence", phase: 4, icon: Activity },
+  { label: "Player Explorer", href: "/players", phase: 6, icon: Users },
+  { label: "Player Intelligence", href: "/intelligence", phase: 6, icon: Activity },
   { label: "Player Comparison", href: "/compare", phase: 5, icon: GitCompare },
   { label: "ML & Reliability", href: "/ml", phase: 5, icon: BrainCircuit },
-  { label: "Auction Strategy", href: "/auction", phase: 6, icon: Gavel },
+  { label: "Auction Strategy", href: "/auction", phase: 7, icon: Gavel },
   { label: "Data Management", href: "/data-management", phase: 2, icon: Database },
-  { label: "Security Centre", href: "/security", phase: 6, icon: ShieldCheck },
+  { label: "Security Centre", href: "/security", phase: 8, icon: ShieldCheck },
   { label: "Settings", href: "/settings", phase: 1, icon: Settings },
 ];
 

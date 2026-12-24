@@ -89,17 +89,24 @@ async def get_match_delivery_states(
 @router.get(
     "/players",
     response_model=PlayerAnalyticsDirectoryResponse,
-    summary="Search players with aggregated format/competition/season batting & bowling stats",
+    summary="Search, filter & sort players with aggregated format/competition/season batting & bowling stats",
 )
 async def search_players_analytics(
     q: str | None = Query(default=None, max_length=120),
     format_code: str | None = Query(default=None),
     competition_id: uuid.UUID | None = Query(default=None),
     season_id: uuid.UUID | None = Query(default=None),
+    team_id: uuid.UUID | None = Query(default=None),
     country: str | None = Query(default=None),
     primary_role: str | None = Query(default=None),
+    batting_style: str | None = Query(default=None),
+    bowling_style: str | None = Query(default=None),
+    auction_status: str | None = Query(default=None, description="ALL | OFFICIAL_POOL | GLOBAL_ONLY"),
+    min_coverage_pct: float = Query(default=0.0, ge=0.0, le=100.0),
     min_balls: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=300),
+    sort_by: str = Query(default="canonical_name"),
+    sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
+    limit: int = Query(default=100, ge=1, le=500),
     session: AsyncSession = Depends(get_db_session),
 ) -> PlayerAnalyticsDirectoryResponse:
     data = await list_player_analytics_directory(
@@ -108,9 +115,16 @@ async def search_players_analytics(
         format_code=format_code,
         competition_id=competition_id,
         season_id=season_id,
+        team_id=team_id,
         country=country,
         primary_role=primary_role,
+        batting_style=batting_style,
+        bowling_style=bowling_style,
+        auction_status=auction_status,
+        min_coverage_pct=min_coverage_pct,
         min_balls=min_balls,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
         limit=limit,
     )
     return PlayerAnalyticsDirectoryResponse(**data)

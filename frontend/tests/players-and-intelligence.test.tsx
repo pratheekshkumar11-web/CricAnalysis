@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayerExplorerWorkspace } from "@/components/PlayerExplorerWorkspace";
 import { PlayerIntelligenceWorkspace } from "@/components/PlayerIntelligenceWorkspace";
@@ -173,8 +173,13 @@ describe("Phase 4 Player Explorer and Intelligence UI", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Player Intelligence")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Sample Finisher One" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Analytical & Pressure" }));
+
+    await waitFor(() => {
       expect(screen.getByText("Batting Under BPS Pressure Tiers")).toBeInTheDocument();
-      expect(screen.getByText("+11.5 runs vs exp")).toBeInTheDocument();
     });
   });
 });

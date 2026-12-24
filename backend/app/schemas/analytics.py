@@ -1,4 +1,4 @@
-"""Pydantic schemas for Phase 4 cricket statistics, match states, and pressure analytics."""
+"""Pydantic schemas for Phase 4 & Phase 6 cricket statistics, profiles, and pressure dashboards."""
 
 import uuid
 from typing import Any
@@ -70,6 +70,14 @@ class PlayerAnalyticsSummaryItem(BaseModel):
     batting_style: str | None = None
     bowling_style: str | None = None
     identity_status: str
+    image_url: str | None = None
+    matches: int = 0
+    teams: list[str] = Field(default_factory=list)
+    auction_status: str = "GLOBAL_ONLY"
+    auction_base_price: float | None = None
+    auction_currency: str | None = None
+    data_coverage_pct: float = 0.0
+    evidence_confidence_score: float | None = None
     batting_runs: int
     batting_balls: int
     batting_average: float | None = None
@@ -91,3 +99,8 @@ class PlayerIntelligenceResponse(BaseModel):
     pressure_states_computed: bool
     batting: dict[str, Any]
     bowling: dict[str, Any]
+    pressure_dashboard: dict[str, Any] = Field(default_factory=dict)
+    match_by_match: list[dict[str, Any]] = Field(default_factory=list)
+    recent_form: dict[str, Any] = Field(default_factory=dict)
+    evidence_view: dict[str, Any] = Field(default_factory=dict)
+    strengths_and_weaknesses: list[dict[str, Any]] = Field(default_factory=list)
