@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
+  BrainCircuit,
   Database,
   Gavel,
   GitCompare,
@@ -32,6 +33,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Player Explorer", href: "/players", phase: 4, icon: Users },
   { label: "Player Intelligence", href: "/intelligence", phase: 4, icon: Activity },
   { label: "Player Comparison", href: "/compare", phase: 5, icon: GitCompare },
+  { label: "ML & Reliability", href: "/ml", phase: 5, icon: BrainCircuit },
   { label: "Auction Strategy", href: "/auction", phase: 6, icon: Gavel },
   { label: "Data Management", href: "/data-management", phase: 2, icon: Database },
   { label: "Security Centre", href: "/security", phase: 6, icon: ShieldCheck },

@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { Activity, ShieldAlert } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StatusStates";
+import { PlayerReliabilityPanel } from "@/components/PlayerReliabilityPanel";
 import {
   fetchPlayerDirectory,
   fetchPlayerIntelligence,
@@ -401,6 +402,11 @@ export function PlayerIntelligenceWorkspace() {
               </div>
             </div>
           </section>
+
+          <PlayerReliabilityPanel
+            playerId={detail.player.id}
+            formatCode={formatCode || "ALL"}
+          />
         </>
       )}
     </div>

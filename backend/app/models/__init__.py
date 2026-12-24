@@ -36,6 +36,12 @@ from app.models.ingestion import (
     IngestionJob,
     SourceSchemaMapping,
 )
+from app.models.ml import (
+    MLModelRegistry,
+    MLTrainingRun,
+    PlayerArchetype,
+    PlayerReliabilityProfile,
+)
 
 __all__ = [
     "AuctionCandidate",
@@ -52,6 +58,8 @@ __all__ = [
     "IngestionIssue",
     "IngestionJob",
     "Innings",
+    "MLModelRegistry",
+    "MLTrainingRun",
     "Match",
     "MatchTeam",
     "Organization",
@@ -59,10 +67,12 @@ __all__ = [
     "Player",
     "PlayerAlias",
     "PlayerAppearance",
+    "PlayerArchetype",
     "PlayerBattingStyle",
     "PlayerBowlingStyle",
     "PlayerExternalId",
     "PlayerMatchStats",
+    "PlayerReliabilityProfile",
     "PlayerRole",
     "PlayerStatRecord",
     "PressureConfig",

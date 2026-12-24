@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "CricAnalysis API"
-    app_version: str = "0.4.0-phase4"
+    app_version: str = "0.5.0-phase5"
     environment: Literal["development", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     staging_dir: str = str(REPO_ROOT / "data" / "staging")
     parquet_dir: str = str(REPO_ROOT / "data" / "processed")
     quarantine_dir: str = str(REPO_ROOT / "data" / "quarantine")
+    ml_models_dir: str = str(REPO_ROOT / "ml" / "models")
+
+    # Minimum real-data thresholds required before production ML training runs
+    ml_min_matches: int = Field(default=15, ge=3, le=5000)
+    ml_min_deliveries: int = Field(default=1000, ge=100, le=1000000)
+    ml_min_seasons: int = Field(default=2, ge=1, le=20)
 
     # Upload security limits
     max_upload_size_mb: int = Field(default=50, ge=1, le=500)
